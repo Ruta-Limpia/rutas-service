@@ -47,6 +47,9 @@ public class HojaRuta {
     @Column (name = "conductor_id", nullable = false)
     private Long conductorId;
 
+    @Column(name = "capacidad_paradas", nullable = false)
+    private Integer capacidadParadas;
+
     @Column (name = "fecha", nullable = false)
     private LocalDate fecha;
 

@@ -1,23 +1,24 @@
+
 package cl.duoc.rutalimpia.rutas_service.service.impl;
 
 import java.time.LocalDateTime;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import cl.duoc.rutalimpia.rutas_service.exception.ReglaNegocioException;
-
-import cl.duoc.rutalimpia.rutas_service.client.SolicitudesClient;
-import cl.duoc.rutalimpia.rutas_service.dto.ActualizarEstadoSolicitudRequest;
-import cl.duoc.rutalimpia.rutas_service.model.enums.EstadoSolicitud;
-
-import cl.duoc.rutalimpia.rutas_service.exception.RecursoNoEncontradoException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import cl.duoc.rutalimpia.rutas_service.client.FlotaClient;
+import cl.duoc.rutalimpia.rutas_service.client.SolicitudesClient;
+
+import cl.duoc.rutalimpia.rutas_service.dto.ActualizarEstadoSolicitudRequest;
 import cl.duoc.rutalimpia.rutas_service.dto.AgregarParadaRequest;
 import cl.duoc.rutalimpia.rutas_service.dto.ParadaResponse;
 import cl.duoc.rutalimpia.rutas_service.dto.RegistrarResultadoRequest;
+
+import cl.duoc.rutalimpia.rutas_service.exception.ReglaNegocioException;
+import cl.duoc.rutalimpia.rutas_service.exception.RecursoNoEncontradoException;
 
 import cl.duoc.rutalimpia.rutas_service.mapper.ParadaMapper;
 
@@ -26,6 +27,7 @@ import cl.duoc.rutalimpia.rutas_service.model.Parada;
 
 import cl.duoc.rutalimpia.rutas_service.model.enums.EstadoHojaRuta;
 import cl.duoc.rutalimpia.rutas_service.model.enums.EstadoParada;
+import cl.duoc.rutalimpia.rutas_service.model.enums.EstadoSolicitud;
 
 import cl.duoc.rutalimpia.rutas_service.repository.HojaRutaRepository;
 import cl.duoc.rutalimpia.rutas_service.repository.ParadaRepository;
@@ -42,18 +44,20 @@ public class ParadaServiceImpl implements ParadaService {
     private final HojaRutaRepository hojaRutaRepository;
     private final ParadaMapper paradaMapper;
     private final SolicitudesClient solicitudesClient;
-    
+    private final FlotaClient flotaClient;
 
     public ParadaServiceImpl(
             ParadaRepository paradaRepository,
             HojaRutaRepository hojaRutaRepository,
             ParadaMapper paradaMapper,
-            SolicitudesClient solicitudesClient
+            SolicitudesClient solicitudesClient,
+            FlotaClient flotaClient
     ) {
         this.paradaRepository = paradaRepository;
         this.hojaRutaRepository = hojaRutaRepository;
         this.paradaMapper = paradaMapper;
         this.solicitudesClient = solicitudesClient;
+        this.flotaClient = flotaClient;
     }
 
     @Override
@@ -76,10 +80,26 @@ public class ParadaServiceImpl implements ParadaService {
                 )
                 .orElseGet(() -> {
 
+                    // Consultar Flota solo al crear una hoja nueva
+                    var camionesDisponibles =
+                            flotaClient.listarDisponibles(
+                                    request.tipoResiduo().name()
+                            );
+
+                    // Verificar disponibilidad y compatibilidad
+                    var camion = camionesDisponibles.stream()
+                            .filter(c -> c.id().equals(request.camionId()))
+                            .findFirst()
+                            .orElseThrow(() -> new ReglaNegocioException(
+                                    "El camión no está disponible para este tipo de residuo"
+                            ));
+
+                    // Crear una nueva hoja de ruta
                     HojaRuta nuevaHoja = new HojaRuta();
 
-                    nuevaHoja.setCamionId(request.camionId());
-                    nuevaHoja.setConductorId(request.conductorId());
+                    nuevaHoja.setCamionId(camion.id());
+                    nuevaHoja.setConductorId(camion.conductorId());
+                    nuevaHoja.setCapacidadParadas(camion.capacidadParadas());
                     nuevaHoja.setFecha(request.fecha());
                     nuevaHoja.setEstado(EstadoHojaRuta.ABIERTA);
 
@@ -97,7 +117,7 @@ public class ParadaServiceImpl implements ParadaService {
         long cantidadParadas = paradaRepository
                 .countByHojaRutaId(hojaRuta.getId());
 
-        if (cantidadParadas >= request.capacidadParadas()) {
+        if (cantidadParadas >= hojaRuta.getCapacidadParadas()) {
             throw new ReglaNegocioException(
                     "Camión sin cupo"
             );
@@ -120,7 +140,6 @@ public class ParadaServiceImpl implements ParadaService {
         // Guardar la parada
         Parada paradaGuardada = paradaRepository.save(parada);
 
-        // Devolver el DTO
         return paradaMapper.toResponse(paradaGuardada);
     }
 
@@ -193,12 +212,12 @@ public class ParadaServiceImpl implements ParadaService {
         EstadoSolicitud nuevoEstado;
 
         if (request.resultado() == EstadoParada.REALIZADA) {
-        nuevoEstado = EstadoSolicitud.RETIRADA;
+            nuevoEstado = EstadoSolicitud.RETIRADA;
         } else {
-        nuevoEstado = EstadoSolicitud.FALLIDA;
+            nuevoEstado = EstadoSolicitud.FALLIDA;
         }
 
-        // Preparar la información que enviaremos a solicitudes-service
+        // Preparar información para solicitudes-service
         ActualizarEstadoSolicitudRequest actualizacion =
                 new ActualizarEstadoSolicitudRequest(
                         nuevoEstado,
@@ -209,19 +228,19 @@ public class ParadaServiceImpl implements ParadaService {
 
         // Notificar al microservicio de solicitudes
         try {
-        solicitudesClient.actualizarEstado(
-                parada.getSolicitudId(),
-                actualizacion
-        );
-
+            solicitudesClient.actualizarEstado(
+                    parada.getSolicitudId(),
+                    actualizacion
+            );
         } catch (Exception ex) {
-        logger.error(
-                "No se pudo actualizar la solicitud {} en solicitudes-service",
-                parada.getSolicitudId(),
-                ex
-        );
+            logger.error(
+                    "No se pudo actualizar la solicitud {} en solicitudes-service",
+                    parada.getSolicitudId(),
+                    ex
+            );
         }
 
         return paradaMapper.toResponse(paradaGuardada);
     }
 }
+
