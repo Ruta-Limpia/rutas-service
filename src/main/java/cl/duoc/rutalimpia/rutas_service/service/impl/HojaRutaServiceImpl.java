@@ -12,6 +12,9 @@ import cl.duoc.rutalimpia.rutas_service.mapper.HojaRutaMapper;
 import cl.duoc.rutalimpia.rutas_service.model.HojaRuta;
 import cl.duoc.rutalimpia.rutas_service.repository.HojaRutaRepository;
 import cl.duoc.rutalimpia.rutas_service.service.HojaRutaService;
+import cl.duoc.rutalimpia.rutas_service.exception.ReglaNegocioException;
+import cl.duoc.rutalimpia.rutas_service.model.enums.EstadoHojaRuta;
+import cl.duoc.rutalimpia.rutas_service.model.enums.EstadoParada;
 
 @Service
 @Transactional(readOnly = true)
@@ -80,4 +83,51 @@ public class HojaRutaServiceImpl implements HojaRutaService {
                 .map(hojaRutaMapper::toResponse)
                 .toList();
     }
+
+
+@Override
+@Transactional
+public HojaRutaResponse finalizarHoja(
+        Long hojaRutaId,
+        Long conductorId
+) {
+    HojaRuta hojaRuta = hojaRutaRepository
+            .findById(hojaRutaId)
+            .orElseThrow(() ->
+                    new RecursoNoEncontradoException(
+                            "No se encontró la hoja de ruta"
+                    )
+            );
+
+    if (!conductorId.equals(hojaRuta.getConductorId())) {
+        throw new ReglaNegocioException(
+                "La hoja de ruta no pertenece al conductor"
+        );
+    }
+
+    if (hojaRuta.getEstado() != EstadoHojaRuta.ABIERTA) {
+        throw new ReglaNegocioException(
+                "La hoja de ruta no está abierta"
+        );
+    }
+
+    boolean tienePendientes = hojaRuta.getParadas()
+            .stream()
+            .anyMatch(parada ->
+                    parada.getEstado() == EstadoParada.PENDIENTE
+            );
+
+    if (tienePendientes) {
+                throw new ReglaNegocioException(
+                        "No se puede finalizar una hoja con paradas pendientes"
+                );
+        }
+
+                hojaRuta.setEstado(EstadoHojaRuta.FINALIZADA);
+
+                HojaRuta hojaActualizada = hojaRutaRepository.save(hojaRuta);
+
+                return hojaRutaMapper.toResponse(hojaActualizada);
+        }
+
 }
