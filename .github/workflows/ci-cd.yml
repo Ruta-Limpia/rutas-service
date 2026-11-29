@@ -191,6 +191,20 @@ jobs:
           echo "REGISTRO=$cuenta.dkr.ecr.$AWS_REGION.amazonaws.com" >> "$GITHUB_ENV"
 
 
+      - name: Autorizar acceso temporal del runner
+        run: |
+          ip=$(curl -4fsS --retry 3 https://checkip.amazonaws.com | tr -d '\r\n')
+          [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sg=$(aws ec2 describe-instances --instance-ids "$EC2_ID" --query 'Reservations[0].Instances[0].SecurityGroups[0].GroupId' --output text)
+          [[ "$sg" == sg-* ]]
+          echo "DEPLOY_SG=$sg" >> "$GITHUB_ENV"
+          for puerto in 22 8084; do
+              regla=$(aws ec2 authorize-security-group-ingress --group-id "$sg" --protocol tcp --port "$puerto" --cidr "$ip/32" --query 'SecurityGroupRules[0].SecurityGroupRuleId' --output text)
+              [[ "$regla" == sgr-* ]]
+              echo "RUNNER_RULE_$puerto=$regla" >> "$GITHUB_ENV"
+          done
+          sleep 5
+
       # llave SSH de un solo uso: EC2 Instance Connect la acepta por 60 segundos,
       # y la conexion maestra queda abierta para el resto de los pasos
       - name: Conectar con EC2 Instance Connect
@@ -241,7 +255,7 @@ jobs:
           if [ -n "$JWT_SECRET" ]; then
               printf '%s' "$JWT_SECRET" | ssh ec2 'v=$(cat); sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$v/" rutas-service/.env'
           fi
-                    if [ -n "$INTERNAL_API_KEY" ]; then
+          if [ -n "$INTERNAL_API_KEY" ]; then
               printf '%s' "$INTERNAL_API_KEY" | ssh ec2 'v=$(cat); sed -i "s/^INTERNAL_API_KEY=.*/INTERNAL_API_KEY=$v/" rutas-service/.env'
           fi
 
@@ -303,3 +317,14 @@ jobs:
           ssh -O exit ec2 2> /dev/null || true
           ssh -O exit worker 2> /dev/null || true
           rm -f ~/.ssh/deploy ~/.ssh/deploy.pub ~/.ssh/config
+
+      - name: Retirar acceso temporal del runner
+        if: always()
+        run: |
+          fallo=0
+          for regla in "${RUNNER_RULE_22:-}" "${RUNNER_RULE_8084:-}"; do
+              if [ -n "$regla" ]; then
+                  aws ec2 revoke-security-group-ingress --group-id "$DEPLOY_SG" --security-group-rule-ids "$regla" || fallo=1
+              fi
+          done
+          exit "$fallo"
