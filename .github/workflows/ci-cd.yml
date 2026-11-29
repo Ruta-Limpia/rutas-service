@@ -241,6 +241,9 @@ jobs:
           if [ -n "$JWT_SECRET" ]; then
               printf '%s' "$JWT_SECRET" | ssh ec2 'v=$(cat); sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$v/" rutas-service/.env'
           fi
+                    if [ -n "$INTERNAL_API_KEY" ]; then
+              printf '%s' "$INTERNAL_API_KEY" | ssh ec2 'v=$(cat); sed -i "s/^INTERNAL_API_KEY=.*/INTERNAL_API_KEY=$v/" rutas-service/.env'
+          fi
 
       - name: Copiar archivos a la EC2
         run: |
