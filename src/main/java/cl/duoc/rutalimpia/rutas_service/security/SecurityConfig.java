@@ -75,6 +75,9 @@ public class SecurityConfig {
                 jakarta.servlet.DispatcherType.ERROR
                 ).permitAll()
 
+                // salud del servicio (Docker, Swarm y el pipeline)
+                .requestMatchers("/actuator/health").permitAll()
+
                 // Endpoints internos: acceso controlado por InternalKeyFilter
                 .requestMatchers("/api/v1/internal/**")
                 .permitAll()
