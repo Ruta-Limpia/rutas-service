@@ -17,4 +17,6 @@ public interface HojaRutaService {
             Long camionId
     );
 
+    HojaRutaResponse finalizarHoja(Long hojaRutaId, Long conductorId);
+
 }

@@ -90,6 +90,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/rutas/paradas/*/resultado")
                 .hasRole("CONDUCTOR")
 
+                // Finalizar hoja de ruta
+                .requestMatchers("/api/v1/rutas/*/finalizar")
+                .hasRole("CONDUCTOR")
+
                 // Listar hojas de ruta
                 .requestMatchers("/api/v1/rutas")
                 .hasRole("ADMIN")

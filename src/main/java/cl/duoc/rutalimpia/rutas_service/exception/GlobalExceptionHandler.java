@@ -88,6 +88,19 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // 503 - Servicio externo no disponible
+    @ExceptionHandler(ServicioNoDisponibleException.class)
+    public ResponseEntity<ErrorResponse> manejarServicioNoDisponible(
+        ServicioNoDisponibleException ex,
+        HttpServletRequest request) {
+
+        return construirRespuesta(
+            HttpStatus.SERVICE_UNAVAILABLE,
+                        ex.getMessage(),
+                        request
+                );
+        }
+
     // 500 - Errores inesperados
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> manejarErrorGeneral(
