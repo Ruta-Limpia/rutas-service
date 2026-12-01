@@ -5,7 +5,8 @@ import java.time.LocalDateTime;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
+import cl.duoc.rutalimpia.rutas_service.exception.ServicioNoDisponibleException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -228,16 +229,22 @@ public class ParadaServiceImpl implements ParadaService {
 
         // Notificar al microservicio de solicitudes
         try {
-            solicitudesClient.actualizarEstado(
-                    parada.getSolicitudId(),
-                    actualizacion
-            );
-        } catch (Exception ex) {
-            logger.error(
-                    "No se pudo actualizar la solicitud {} en solicitudes-service",
-                    parada.getSolicitudId(),
-                    ex
-            );
+                solicitudesClient.actualizarEstado(
+                        parada.getSolicitudId(),
+                        actualizacion
+        );
+        } catch (RestClientException ex) {
+        logger.error(
+            "No se pudo actualizar la solicitud {} en solicitudes-service",
+            parada.getSolicitudId(),
+            ex
+        );
+
+        throw new ServicioNoDisponibleException(
+            "No se pudo sincronizar el resultado con solicitudes-service. "
+                    + "Intente nuevamente.",
+            ex
+                );
         }
 
         return paradaMapper.toResponse(paradaGuardada);
