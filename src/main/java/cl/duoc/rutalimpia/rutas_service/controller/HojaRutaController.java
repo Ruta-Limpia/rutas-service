@@ -13,9 +13,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import cl.duoc.rutalimpia.rutas_service.dto.HojaRutaResponse;
 import cl.duoc.rutalimpia.rutas_service.service.HojaRutaService;
+
 
 @RestController
 @RequestMapping("/api/v1/rutas")
@@ -64,4 +66,21 @@ public class HojaRutaController {
 
         return ResponseEntity.ok(respuesta);
     }
+
+    // Finalizar la hoja de ruta del conductor autenticado
+        @PatchMapping("/{id}/finalizar")
+        @PreAuthorize("hasRole('CONDUCTOR')")
+        public ResponseEntity<HojaRutaResponse> finalizarHoja(
+        @PathVariable("id") Long hojaRutaId,
+        @AuthenticationPrincipal Long conductorId
+        ) {
+
+        HojaRutaResponse respuesta =
+                hojaRutaService.finalizarHoja(
+                        hojaRutaId,
+                        conductorId
+                );
+
+                return ResponseEntity.ok(respuesta);
+        }
 }
